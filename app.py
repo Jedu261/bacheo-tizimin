@@ -33,7 +33,6 @@ def fecha_actual():
 
 # ==============================================================================
 # BLOQUE 1: ESTRUCTURAS DE DATOS Y PROGRAMACIÓN ORIENTADA A OBJETOS (POO)
-# (Intacto: PilaHistorial, Bache, ColaRecepcion, ColaPrioridadBaches)
 # ==============================================================================
 class PilaHistorial:
     """TDA Pila (LIFO: Último en entrar, primero en salir) para bitácora y Deshacer."""
@@ -217,7 +216,6 @@ def conectar_db():
     return conn
 
 def ejecutar_sql(cursor, query, params=()):
-    """Adapta automáticamente los parámetros (? vs %s) entre SQLite y PostgreSQL."""
     if USAR_POSTGRES:
         query = query.replace("?", "%s")
     cursor.execute(query, params)
@@ -319,166 +317,4 @@ def inicializar_db():
 
     zonas_catalogo = [
         ("Escuela o guardería cercana", 20),
-        ("Clínica, hospital o farmacia", 20),
-        ("Parada de transporte público / base", 15),
-        ("Cruce peatonal muy transitado", 10),
-    ]
-    for nombre_z, pts_z in zonas_catalogo:
-        if USAR_POSTGRES:
-            cur.execute(
-                "INSERT INTO zona_importante (nombre, puntos) VALUES (%s, %s) ON CONFLICT (nombre) DO NOTHING;",
-                (nombre_z, pts_z)
-            )
-        else:
-            cur.execute(
-                "INSERT OR IGNORE INTO zona_importante (nombre, puntos) VALUES (?, ?);",
-                (nombre_z, pts_z)
-            )
-
-    conn.commit()
-    cur.close()
-    conn.close()
-
-
-def cargar_datos_desde_db():
-    """Lee las 5 tablas relacionales y reconstruye los objetos Bache y sus colas."""
-    conn = conectar_db()
-    cur = conn.cursor()
-
-    cur.execute("""
-        SELECT b.id_bache, u.esquina, u.entre_calles, b.severidad, b.area_cm2,
-               COALESCE(SUM(z.puntos), 0) AS pts_zonas,
-               b.estatus, b.fecha_registro, u.lat, u.lon
-        FROM bache b
-        JOIN ubicacion_bache u ON b.id_bache = u.id_bache
-        LEFT JOIN bache_zona bz ON b.id_bache = bz.id_bache
-        LEFT JOIN zona_importante z ON bz.id_zona = z.id_zona
-        GROUP BY b.id_bache, u.esquina, u.entre_calles, b.severidad, b.area_cm2,
-                 b.estatus, b.fecha_registro, u.lat, u.lon
-        ORDER BY b.id_bache ASC;
-    """)
-    filas = cur.fetchall()
-
-    cola_fifo = ColaRecepcion()
-    cola_prioridad = ColaPrioridadBaches(radio_metros=5.0)
-
-    for fila in filas:
-        folio, esq, entre, sev, area, pts_z, est, fecha, lat, lon = fila
-        obj = Bache(folio, esq, entre, int(sev), float(area), min(int(pts_z), 25), est, fecha, float(lat), float(lon))
-
-        ejecutar_sql(
-            cur,
-            "SELECT id_historial, fecha, movimiento, detalle FROM historial_bache WHERE id_bache = ? ORDER BY id_historial ASC;",
-            (folio,)
-        )
-        for h_id, h_fecha, h_mov, h_det in cur.fetchall():
-            obj.historial.apilar({"id": h_id, "Fecha": h_fecha, "Movimiento": h_mov, "Detalle": h_det})
-
-        if est != "Reparado":
-            cola_fifo.encolar(obj)
-            cola_prioridad.encolar(obj)
-
-    cur.close()
-    conn.close()
-    return cola_fifo, cola_prioridad
-
-
-def guardar_nuevo_bache_db(esquina, entre_calles, severidad, area_cm2, nombres_zonas, lat, lon, detalle_usuario):
-    """Guarda el reporte en Render PostgreSQL (o SQLite) o lo apila si ya existe a <= 2.0 m."""
-    _, cola_prioridad = cargar_datos_desde_db()
-    temporal = Bache(0, esquina, entre_calles, severidad, area_cm2, 0, "Reportado", fecha_actual(), lat, lon)
-
-    duplicado = None
-    for existente in cola_prioridad.items:
-        if temporal == existente:
-            duplicado = existente
-            break
-
-    conn = conectar_db()
-    cur = conn.cursor()
-    ahora = fecha_actual()
-
-    if duplicado is not None:
-        nueva_sev = max(duplicado.severidad, severidad)
-        nueva_area = max(duplicado.area_cm2, area_cm2)
-        ejecutar_sql(
-            cur,
-            "UPDATE bache SET severidad = ?, area_cm2 = ? WHERE id_bache = ?;",
-            (nueva_sev, nueva_area, duplicado.folio)
-        )
-        ejecutar_sql(
-            cur,
-            "INSERT INTO historial_bache (id_bache, fecha, movimiento, detalle) VALUES (?, ?, ?, ?);",
-            (duplicado.folio, ahora, "Confirmación ciudadana", f"Reportado nuevamente en el mismo punto (<= 2 m). {detalle_usuario}")
-        )
-        conn.commit()
-        cur.close()
-        conn.close()
-        return False, duplicado.folio
-
-    if USAR_POSTGRES:
-        cur.execute(
-            "INSERT INTO bache (severidad, area_cm2, estatus, fecha_registro) VALUES (%s, %s, %s, %s) RETURNING id_bache;",
-            (severidad, area_cm2, "Reportado", ahora)
-        )
-        nuevo_id = cur.fetchone()[0]
-    else:
-        cur.execute(
-            "INSERT INTO bache (severidad, area_cm2, estatus, fecha_registro) VALUES (?, ?, ?, ?);",
-            (severidad, area_cm2, "Reportado", ahora)
-        )
-        nuevo_id = cur.lastrowid
-
-    ejecutar_sql(
-        cur,
-        "INSERT INTO ubicacion_bache (id_bache, esquina, entre_calles, lat, lon) VALUES (?, ?, ?, ?, ?);",
-        (nuevo_id, esquina, entre_calles, lat, lon)
-    )
-
-    for nz in nombres_zonas:
-        ejecutar_sql(cur, "SELECT id_zona FROM zona_importante WHERE nombre = ?;", (nz,))
-        res_z = cur.fetchone()
-        if res_z:
-            if USAR_POSTGRES:
-                cur.execute(
-                    "INSERT INTO bache_zona (id_bache, id_zona) VALUES (%s, %s) ON CONFLICT DO NOTHING;",
-                    (nuevo_id, res_z[0])
-                )
-            else:
-                cur.execute(
-                    "INSERT OR IGNORE INTO bache_zona (id_bache, id_zona) VALUES (?, ?);",
-                    (nuevo_id, res_z[0])
-                )
-
-    ejecutar_sql(
-        cur,
-        "INSERT INTO historial_bache (id_bache, fecha, movimiento, detalle) VALUES (?, ?, ?, ?);",
-        (nuevo_id, ahora, "Reporte inicial", f"{esquina} — {entre_calles}. {detalle_usuario}")
-    )
-
-    conn.commit()
-    cur.close()
-    conn.close()
-    return True, nuevo_id
-
-
-def agregar_evento_pila_db(id_bache, movimiento, detalle, nuevo_estatus=None):
-    conn = conectar_db()
-    cur = conn.cursor()
-    if nuevo_estatus:
-        ejecutar_sql(cur, "UPDATE bache SET estatus = ? WHERE id_bache = ?;", (nuevo_estatus, id_bache))
-    ejecutar_sql(
-        cur,
-        "INSERT INTO historial_bache (id_bache, fecha, movimiento, detalle) VALUES (?, ?, ?, ?);",
-        (id_bache, fecha_actual(), movimiento, detalle)
-    )
-    conn.commit()
-    cur.close()
-    conn.close()
-
-
-def desapilar_ultimo_evento_db(bache_obj):
-    """Ejecuta pop() sobre PilaHistorial y elimina ese último evento en la base de datos."""
-    if len(bache_obj.historial.elementos) <= 1:
-        return None
-    ultimo = bache
+        ("Clínica, hospital o farm

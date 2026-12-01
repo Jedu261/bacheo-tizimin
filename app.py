@@ -990,7 +990,7 @@ if st.session_state.es_admin:
             "FROM bache b JOIN ubicacion_bache u ON b.id_bache = u.id_bache;",
             conn
         )
-
+        df_admin.columns = ["Folio", "Estatus", "Severidad", "Area_cm2", "Vecinos", "Prioridad", "Registro", "Esquina", "Tramo"]
         if not df_admin.empty:
             areas_30, deg_list, riesgos, c_prev_list, c_reenc_list, c_danos_list, c_tot_no_list, ahorro_list = [], [], [], [], [], [], [], []
             for _, r in df_admin.iterrows():

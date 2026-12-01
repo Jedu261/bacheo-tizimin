@@ -307,6 +307,16 @@ def init_db():
     cur = conn.cursor()
 
     if USAR_POSTGRES:
+        # Verifica si existen tablas de una versión anterior incompatible y las actualiza
+        try:
+            cur.execute("SELECT id_bache, esquina_ref, tiene_foto FROM ubicacion_bache LIMIT 1;")
+            cur.execute("SELECT id_evento, tipo_evento FROM historial_bache LIMIT 1;")
+            cur.execute("SELECT puntos_extra FROM zona_importante LIMIT 1;")
+        except Exception:
+            conn.rollback()
+            cur.execute("DROP TABLE IF EXISTS bache_zona, historial_bache, ubicacion_bache, zona_importante, bache CASCADE;")
+            conn.commit()
+
         cur.execute(
             "CREATE TABLE IF NOT EXISTS bache ("
             "id_bache SERIAL PRIMARY KEY, "
@@ -326,7 +336,7 @@ def init_db():
             "latitud DOUBLE PRECISION NOT NULL, "
             "longitud DOUBLE PRECISION NOT NULL, "
             "detalle_ubicacion TEXT, "
-            "tiene_foto INTEGER DEFAULT 0);"
+            "tiene_foto BOOLEAN DEFAULT FALSE);"
         )
 
         cur.execute(
@@ -550,11 +560,12 @@ def registrar_reporte_con_tolerancia(esquina, lado_cruce, lat, lon, detalle, sev
         )
         id_nuevo = cur.lastrowid
 
+    valor_foto = bool(tiene_foto) if USAR_POSTGRES else int(tiene_foto)
     ejecutar_sql(
         cur,
         "INSERT INTO ubicacion_bache (id_bache, esquina_ref, entre_calles, latitud, longitud, detalle_ubicacion, tiene_foto) "
         "VALUES (?, ?, ?, ?, ?, ?, ?);",
-        (id_nuevo, esquina, lado_cruce, lat, lon, detalle, int(tiene_foto))
+        (id_nuevo, esquina, lado_cruce, lat, lon, detalle, valor_foto)
     )
 
     for id_z in ids_zonas:

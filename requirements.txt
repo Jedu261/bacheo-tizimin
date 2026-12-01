@@ -3,3 +3,4 @@ pandas
 folium
 streamlit-folium
 streamlit-js-eval
+psycopg2-binary

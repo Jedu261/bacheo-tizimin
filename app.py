@@ -620,7 +620,7 @@ with st.sidebar:
     st.header("📍 Calle Tizimín")
     st.write("Corredor vial: **Av. Maní** hasta **Carretera Picacho-Ajusco** (32 esquinas).")
     if USAR_POSTGRES:
-        st.caption("🟢 Base de datos persistente en Render activa")
+        st.caption("🟢 Base de datos en Render activa")
     else:
         st.caption("🟡 Base de datos local SQLite")
     st.divider()
@@ -743,7 +743,7 @@ with tabs[0]:
         c1.metric("Urgencia", f"{b_sel.prioridad} / 100")
         c2.metric("Estatus", b_sel.estatus)
         c3.metric("Baches cercanos", b_sel.misma_esquina + b_sel.vecinos_5m)
-        c4.metric("Registrado el", b_sel.fecha)
+        c4.metric("Registrado el", str(b_sel.fecha)[:16])
 
         st.write(f"**Ubicación:** {b_sel.esquina} — *{b_sel.entre_calles}*")
 

@@ -80,8 +80,6 @@ def fecha_actual():
 
 # ==============================================================================
 # BLOQUE 1: ESTRUCTURA DE DATOS Y PROGRAMACIÓN ORIENTADA A OBJETOS (POO)
-# Temas: Clases, Métodos Especiales (__eq__, __hash__, __str__),
-#        Pila (LIFO), Cola sin Prioridad (FIFO) y Cola con Prioridad
 # ==============================================================================
 class PilaHistorial:
     """TDA Pila (LIFO: Último en entrar, primero en salir) para bitácora y Deshacer."""
@@ -126,14 +124,13 @@ class Bache:
         self.fecha = fecha
         self.lat = lat
         self.lon = lon
-        self.misma_esquina = 0      # Contraesquinas en el mismo cruce
-        self.vecinos_5m = 0         # Baches distintos a <= 5 metros
+        self.misma_esquina = 0
+        self.vecinos_5m = 0
         self.prioridad = 0
         self.historial = PilaHistorial()
         self.recalcular_prioridad()
 
     def distancia_a(self, otro_bache):
-        """Calcula la distancia geodésica en metros entre dos objetos Bache (Haversine)."""
         R = 6371000
         phi1, phi2 = math.radians(self.lat), math.radians(otro_bache.lat)
         dphi = math.radians(otro_bache.lat - self.lat)
@@ -142,11 +139,9 @@ class Bache:
         return 2 * R * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
     def comparte_cruce_con(self, otro_bache):
-        """Verifica si ambos objetos Bache están en contraesquinas del mismo cruce."""
         return self.esquina == otro_bache.esquina
 
     def recalcular_prioridad(self):
-        """Severidad + Zonas críticas + Contraesquinas (+15 c/u) + Vecinos <=5m (+10 c/u)."""
         base = self.severidad * 10
         bono_contraesquina = min(self.misma_esquina * 15, 30)
         bono_cercania = min(self.vecinos_5m * 10, 20)
@@ -156,7 +151,6 @@ class Bache:
         return self.prioridad >= 70
 
     def __eq__(self, otro):
-        """Igualdad entre objetos Bache: mismo folio o distancia <= 2.0 metros."""
         if not isinstance(otro, Bache):
             return False
         if self.folio > 0 and otro.folio > 0:
@@ -164,7 +158,6 @@ class Bache:
         return self.distancia_a(otro) <= 2.0
 
     def __hash__(self):
-        """Permite indexar objetos Bache en conjuntos (set) o diccionarios."""
         return hash(self.folio if self.folio > 0 else (round(self.lat, 5), round(self.lon, 5)))
 
     def __str__(self):
@@ -256,11 +249,8 @@ class ColaPrioridadBaches:
 
 # ==============================================================================
 # BLOQUE 2: CÁLCULO INTEGRAL, PROBABILIDAD Y CONTABILIDAD FINANCIERA
-# Temas: Integral definida de degradación acumulada, Teorema de Bayes y
-#        Análisis Costo-Beneficio (Bacheo Preventivo vs. Costo por Inacción)
 # ==============================================================================
 def calcular_degradacion_integral(area_inicial, severidad, num_zonas=0, dias=30):
-    """Calcula el desgaste acumulado integrando la tasa de deterioro r(t) en [0, dias]."""
     k_sev = 0.35 * severidad
     k_trafico = 0.20 * (1 + num_zonas)
     k_agua = 0.25
@@ -271,7 +261,6 @@ def calcular_degradacion_integral(area_inicial, severidad, num_zonas=0, dias=30)
     return area_30d, indice_deg
 
 def probabilidad_riesgo_bayes(severidad, num_zonas):
-    """Estima la probabilidad posterior de accidente o siniestro vial mediante Bayes."""
     prior = 0.15 + (severidad * 0.10)
     verosimilitud = 0.85 if num_zonas > 0 else 0.45
     numerador = prior * verosimilitud
@@ -279,7 +268,6 @@ def probabilidad_riesgo_bayes(severidad, num_zonas):
     return round((numerador / denominador) * 100, 1)
 
 def modelo_financiero_completo(area_cm2, severidad, num_zonas):
-    """Evalúa inversión preventiva hoy frente al costo total por inacción a 30 días."""
     m2_hoy = area_cm2 / 10000.0
     costo_preventivo_hoy = max(420.0, round(m2_hoy * 1050.0, 2))
     area_30d, _ = calcular_degradacion_integral(area_cm2, severidad, num_zonas, 30)
@@ -295,7 +283,6 @@ def modelo_financiero_completo(area_cm2, severidad, num_zonas):
 
 # ==============================================================================
 # BLOQUE 3: BASES DE DATOS RELACIONALES (POSTGRESQL RENDER / SQLITE — 5 TABLAS)
-# Temas: DDL/DML en SQL, Llaves Primarias/Foráneas, Relación M:M y Puente BD-TDA
 # ==============================================================================
 def get_connection():
     if USAR_POSTGRES:
@@ -457,7 +444,6 @@ def detectar_tramo_por_gps(lat_gps, lon_gps):
     return d1, esq1, f"GPS cerca de {esq1} (tramo hacia {esq2})"
 
 def construir_estructuras_activas(conn):
-    """Consulta las tablas SQL y puebla los TDA (ColaRecepcion, ColaPrioridadBaches, PilaHistorial)."""
     cur = conn.cursor()
     cur.execute(
         "SELECT b.id_bache, u.esquina_ref, u.entre_calles, b.severidad, b.area_inicial_cm2, "
@@ -512,7 +498,6 @@ def construir_estructuras_activas(conn):
     return cola_fifo, cola_prioridad
 
 def registrar_reporte_con_tolerancia(esquina, lado_cruce, lat, lon, detalle, severidad, area_cm2, ids_zonas, tiene_foto):
-    """Inserta o apila reportes en BD respetando la tolerancia <= 2m y cercanía <= 5m."""
     conn = get_connection()
     _, cola_prioridad = construir_estructuras_activas(conn)
     ahora = fecha_actual()
@@ -616,7 +601,6 @@ cargar_ejemplos_tizimin()
 
 # ==============================================================================
 # BLOQUE 4: PROGRAMACIÓN PARA LA CIENCIA DE DATOS E INTERFAZ WEB (STREAMLIT)
-# Temas: Visualización Geoespacial (Folium), DataFrames (Pandas) y App Interactiva
 # ==============================================================================
 if "es_admin" not in st.session_state:
     st.session_state.es_admin = False
@@ -681,4 +665,370 @@ with tabs[0]:
         max_bounds=True,
         min_lat=19.2855,
         max_lat=19.2930,
-        min_lon
+        min_lon=-99.2385,
+        max_lon=-99.2150
+    )
+
+    puntos_linea_azul = [(lat, lon) for _, lat, lon in ESQUINAS_TIZIMIN]
+    folium.PolyLine(
+        locations=puntos_linea_azul,
+        color="#1E88E5",
+        weight=6,
+        opacity=0.85,
+        tooltip="Tramo monitoreado: Calle Tizimín (Av. Maní - Picacho-Ajusco)"
+    ).add_to(mapa)
+
+    if not lista_urgente:
+        st.success("🎉 ¡No hay baches pendientes en Calle Tizimín!")
+        st_folium(mapa, use_container_width=True, height=400, returned_objects=[])
+    else:
+        col_mapa, col_lista = st.columns([1.35, 1])
+
+        with col_mapa:
+            st.subheader("Mapa de Calle Tizimín")
+            for b in lista_urgente:
+                color = "red" if b.es_critico() else ("orange" if b.prioridad >= 45 else "blue")
+                popup_html = (
+                    f"<b>Bache #{b.folio}</b><br>"
+                    f"Urgencia: {b.prioridad}/100<br>"
+                    f"{b.esquina}<br><i>{b.entre_calles}</i>"
+                )
+                folium.Marker(
+                    location=[b.lat, b.lon],
+                    popup=folium.Popup(popup_html, max_width=240),
+                    tooltip=str(b),
+                    icon=folium.Icon(color=color, icon="warning-sign")
+                ).add_to(mapa)
+            st_folium(mapa, use_container_width=True, height=400, returned_objects=[])
+
+        with col_lista:
+            st.subheader("Lista por Urgencia")
+            tabla_urgencia = pd.DataFrame([
+                {
+                    "Folio": b.folio,
+                    "Urgencia": f"{b.prioridad}/100",
+                    "Estatus": b.estatus,
+                    "Esquina": b.esquina
+                }
+                for b in lista_urgente
+            ])
+            st.dataframe(tabla_urgencia, use_container_width=True, hide_index=True)
+
+            with st.expander("ℹ️ ¿Cómo se calcula la urgencia?"):
+                st.markdown(
+                    "- **Tamaño y peligro:** Baches profundos reciben mayor puntaje base.\n"
+                    "- **Lugares cercanos:** Escuelas, clínicas o paradas de transporte suman puntos extra.\n"
+                    "- **Cercanía entre baches:** Si hay otro bache en **contraesquina** (+15 pts) o a **menos de 5 metros** (+10 pts), ambos suben de urgencia."
+                )
+
+        st.divider()
+        st.subheader("🔍 Ver información de un bache o avisar si ya se reparó")
+
+        mapa_objetos = {f"Bache #{b.folio} — {b.esquina} ({b.entre_calles})": b for b in lista_urgente}
+        sel_texto = st.selectbox("Elige un bache de la lista:", list(mapa_objetos.keys()))
+        b_sel = mapa_objetos[sel_texto]
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Urgencia", f"{b_sel.prioridad} / 100")
+        c2.metric("Estatus", b_sel.estatus)
+        c3.metric("Baches cercanos", b_sel.misma_esquina + b_sel.vecinos_5m)
+        c4.metric("Registrado el", b_sel.fecha)
+
+        st.write(f"**Ubicación:** {b_sel.esquina} — *{b_sel.entre_calles}*")
+
+        df_z = leer_sql_df(
+            "SELECT z.nombre FROM bache_zona bz "
+            "JOIN zona_importante z ON bz.id_zona = z.id_zona "
+            "WHERE bz.id_bache = ?;",
+            conn, params=(b_sel.folio,)
+        )
+        if not df_z.empty:
+            st.info("**Zonas importantes cercanas:** " + ", ".join(df_z["nombre"].tolist()))
+
+        st.write("**¿Qué ha pasado con este bache? (Lo más reciente arriba):**")
+        eventos_recientes = [
+            {"Fecha": ev["Fecha"], "Movimiento": ev["Movimiento"], "Detalle": ev["Detalle"]}
+            for ev in b_sel.historial.obtener_lifo()
+        ]
+        st.table(pd.DataFrame(eventos_recientes))
+
+        with st.expander("🛠️ ¿Ya repararon este bache? Haz clic aquí para confirmar"):
+            with st.form("form_verif_reparacion"):
+                estado_obs = st.radio(
+                    "¿Cómo se encuentra la calle actualmente?",
+                    [
+                        "Ya quedó bien reparado (pavimento parejo y firme)",
+                        "Solo le pusieron tierra o escombro (sigue mal)",
+                        "No lo han reparado y se hizo más grande"
+                    ]
+                )
+                detalle_obs = st.text_input("Comentario opcional (ej. Lo taparon ayer):")
+                if st.form_submit_button("Confirmar"):
+                    ahora = fecha_actual()
+                    cur = conn.cursor()
+                    if estado_obs.startswith("Ya quedó"):
+                        ejecutar_sql(
+                            cur,
+                            "INSERT INTO historial_bache (id_bache, fecha_evento, tipo_evento, detalle) "
+                            "VALUES (?, ?, 'Confirmación de reparación', ?);",
+                            (b_sel.folio, ahora, f"Confirmado reparado. {detalle_obs}")
+                        )
+                        ejecutar_sql(cur, "UPDATE bache SET estatus = 'Reparado' WHERE id_bache = ?;", (b_sel.folio,))
+                        conn.commit()
+                        construir_estructuras_activas(conn)
+                        st.session_state["mensaje_reporte"] = ("success", "✅ ¡Gracias! El bache se marcó como reparado y se quitó del mapa.")
+                        st.rerun()
+                    else:
+                        ejecutar_sql(
+                            cur,
+                            "INSERT INTO historial_bache (id_bache, fecha_evento, tipo_evento, detalle) "
+                            "VALUES (?, ?, 'Actualización ciudadana', ?);",
+                            (b_sel.folio, ahora, f"{estado_obs}. {detalle_obs}")
+                        )
+                        ejecutar_sql(cur, "UPDATE bache SET estatus = 'En seguimiento' WHERE id_bache = ?;", (b_sel.folio,))
+                        conn.commit()
+                        st.session_state["mensaje_reporte"] = ("info", "⚠️ Gracias por avisar. El reporte sigue activo en el mapa.")
+                        st.rerun()
+
+    conn.close()
+
+# ------------------------------------------
+# PESTAÑA 2: FORMULARIO DE REPORTE CIUDADANO
+# ------------------------------------------
+with tabs[1]:
+    st.subheader("Reportar un Bache en Calle Tizimín")
+    st.write("Usa tu GPS si estás parado frente al bache, o selecciona la calle transversal y el lado del cruce.")
+
+    usar_gps = st.checkbox("📍 Estoy en el lugar y quiero usar mi ubicación GPS actual")
+    gps_lat, gps_lon, gps_valido = None, None, False
+    esq_auto, entre_auto = NOMBRES_ESQUINAS[0], ""
+
+    if usar_gps:
+        if GPS_DISPONIBLE:
+            loc = get_geolocation()
+            if loc and "coords" in loc:
+                gps_lat = loc["coords"]["latitude"]
+                gps_lon = loc["coords"]["longitude"]
+                dist_tramo, esq_auto, entre_auto = detectar_tramo_por_gps(gps_lat, gps_lon)
+                if dist_tramo <= 150:
+                    gps_valido = True
+                    st.success(f"Ubicación detectada sobre Calle Tizimín: **{entre_auto}**")
+                else:
+                    st.warning("Tu GPS marca que estás a más de 150 m de Calle Tizimín. Selecciona la esquina manualmente abajo.")
+            else:
+                st.info("Esperando permiso de ubicación en tu navegador...")
+        else:
+            st.info("Usa el selector manual de calles de abajo para ubicar el bache.")
+
+    col_u1, col_u2 = st.columns(2)
+    with col_u1:
+        esquina_sel = st.selectbox(
+            "1. Calle que cruza con Calle Tizimín:",
+            NOMBRES_ESQUINAS,
+            index=NOMBRES_ESQUINAS.index(esq_auto) if gps_valido else 0
+        )
+    with col_u2:
+        lado_sel = st.selectbox(
+            "2. ¿En qué esquina o lado del cruce está?",
+            list(DESPLAZAMIENTO_ESQUINA.keys())
+        )
+
+    conn = get_connection()
+    df_zonas_cat = leer_sql_df("SELECT id_zona, nombre FROM zona_importante;", conn)
+    conn.close()
+
+    with st.form("form_ciudadano_facil"):
+        tamano_opcion = st.radio(
+            "3. ¿Qué tan grande o peligroso es? (Tamaño aproximado)",
+            [
+                "Chico (entre 10 y 20 cm — tamaño de un plato o mano abierta)",
+                "Mediano (entre 21 y 50 cm — tamaño de una llanta de auto)",
+                "Grande / Profundo (entre 51 y 120 cm — abarca medio carril o más)"
+            ],
+            index=1
+        )
+
+        opciones_z = {r["nombre"]: r["id_zona"] for _, r in df_zonas_cat.iterrows()}
+        zonas_sel = st.multiselect(
+            "4. ¿Hay algún lugar importante cerca? (Aumenta su prioridad)",
+            list(opciones_z.keys())
+        )
+
+        referencia_txt = st.text_input(
+            "5. Seña o referencia rápida (Opcional)",
+            placeholder="Ej. Frente a la tienda azul, pasando el tope..."
+        )
+
+        foto_up = st.file_uploader("6. Subir foto del bache (Opcional)", type=["jpg", "jpeg", "png"])
+
+        if st.form_submit_button("Enviar Reporte"):
+            if gps_valido and gps_lat is not None:
+                lat_final, lon_final = gps_lat, gps_lon
+                tramo_final = entre_auto
+            else:
+                lat_final, lon_final = calcular_coordenada_reporte(esquina_sel, lado_sel)
+                tramo_final = lado_sel
+
+            if tamano_opcion.startswith("Chico"):
+                sev_calc, area_calc = 2, 300.0
+            elif tamano_opcion.startswith("Mediano"):
+                sev_calc, area_calc = 3, 650.0
+            else:
+                sev_calc, area_calc = 5, 1400.0
+
+            ids_z = [opciones_z[z] for z in zonas_sel]
+            folio_res, estado_reg = registrar_reporte_con_tolerancia(
+                esquina_sel, tramo_final, lat_final, lon_final, referencia_txt, sev_calc, area_calc, ids_z, foto_up is not None
+            )
+
+            if estado_reg == "DUPLICADO":
+                st.session_state["mensaje_reporte"] = (
+                    "info",
+                    f"ℹ️ Ya teníamos registrado este bache (**Bache #{folio_res}**, tolerancia <= 2 m). Sumamos tu reporte para darle más fuerza."
+                )
+            elif estado_reg == "NUEVO_CERCANO":
+                st.session_state["mensaje_reporte"] = (
+                    "success",
+                    f"✅ Registrado como **Bache #{folio_res}**. Como hay otro bache en contraesquina o a <= 5 m, se elevó la urgencia de ambos."
+                )
+            else:
+                st.session_state["mensaje_reporte"] = (
+                    "success",
+                    f"✅ ¡Listo! Tu reporte quedó guardado como **Bache #{folio_res}** y ya aparece en el mapa."
+                )
+
+            st.rerun()
+
+# ------------------------------------------
+# PESTAÑA 3: PANEL ADMINISTRADOR (TDA + MODELOS + TABLAS)
+# ------------------------------------------
+if st.session_state.es_admin:
+    with tabs[2]:
+        st.subheader("🔒 Panel de Administrador — Estructuras de Datos (Colas y Pilas) y Modelos")
+        conn = get_connection()
+        cola_fifo, cola_prioridad = construir_estructuras_activas(conn)
+
+        st.markdown("### 🧱 Estructuras de Datos en Memoria (`Cola`, `ColaPrioridad` y `Pila`)")
+        col_e1, col_e2 = st.columns(2)
+
+        with col_e1:
+            st.write("**1. Cola sin Prioridad (`ColaRecepcion` — Orden FIFO de llegada):**")
+            frente_fifo = cola_fifo.frente()
+            if frente_fifo:
+                st.info(f"Frente de la cola (`frente()`): **{frente_fifo}** ({frente_fifo.fecha})")
+            df_fifo = pd.DataFrame([
+                {"Turno_FIFO": idx + 1, "Folio": b.folio, "Esquina": b.esquina, "Registro": b.fecha}
+                for idx, b in enumerate(cola_fifo.items)
+            ])
+            st.dataframe(df_fifo, use_container_width=True, hide_index=True)
+
+        with col_e2:
+            st.write("**2. Cola con Prioridad (`ColaPrioridadBaches` — Repetición <=2m, Cercanía <=5m):**")
+            frente_prio = cola_prioridad.frente()
+            if frente_prio:
+                st.error(f"Máxima prioridad (`frente()`): **{frente_prio}**")
+            df_prio = pd.DataFrame([
+                {
+                    "Orden_Despacho": idx + 1,
+                    "Folio": b.folio,
+                    "Prioridad": b.prioridad,
+                    "Contraesq (+15)": b.misma_esquina,
+                    "Vecinos_5m (+10)": b.vecinos_5m
+                }
+                for idx, b in enumerate(cola_prioridad.extraer_todos_ordenados())
+            ])
+            st.dataframe(df_prio, use_container_width=True, hide_index=True)
+
+        st.write("**3. Pila de Historial (`PilaHistorial` — LIFO con `cima()` y `desapilar()`):**")
+        todos_baches = leer_sql_df("SELECT id_bache, estatus FROM bache;", conn)
+        if not todos_baches.empty:
+            folio_pila = st.selectbox("Selecciona un Bache # para inspeccionar su Pila de eventos:", todos_baches["id_bache"].tolist())
+            cur = conn.cursor()
+            ejecutar_sql(
+                cur,
+                "SELECT id_evento, fecha_evento, tipo_evento, detalle "
+                "FROM historial_bache WHERE id_bache = ? ORDER BY id_evento ASC;",
+                (int(folio_pila),)
+            )
+            pila_admin = PilaHistorial()
+            for ev in cur.fetchall():
+                pila_admin.apilar({"id_evento": ev[0], "Fecha": ev[1], "Tipo": ev[2], "Detalle": ev[3]})
+
+            cima_ev = pila_admin.cima()
+            if cima_ev:
+                st.write(f"**Cima de la pila (`cima()`):** `{cima_ev['Fecha']}` — **{cima_ev['Tipo']}**: {cima_ev['Detalle']}")
+                st.dataframe(pd.DataFrame(pila_admin.obtener_lifo())[["Fecha", "Tipo", "Detalle"]], use_container_width=True, hide_index=True)
+                if len(pila_admin.elementos) > 1:
+                    if st.button("↩️ Deshacer último movimiento (`desapilar()` / `pop`)"):
+                        eliminado = pila_admin.desapilar()
+                        ejecutar_sql(cur, "DELETE FROM historial_bache WHERE id_evento = ?;", (eliminado["id_evento"],))
+                        ejecutar_sql(cur, "UPDATE bache SET estatus = 'En seguimiento' WHERE id_bache = ?;", (int(folio_pila),))
+                        conn.commit()
+                        construir_estructuras_activas(conn)
+                        st.success("Se desapiló el último movimiento y se reactivó el seguimiento del bache.")
+                        st.rerun()
+
+        st.divider()
+
+        st.markdown("### 📊 Modelo Financiero e Índice de Degradación (Cálculo Integral)")
+        df_admin = leer_sql_df(
+            "SELECT b.id_bache AS Folio, b.estatus AS Estatus, b.severidad AS Severidad, "
+            "b.area_inicial_cm2 AS Area_cm2, b.baches_cercanos AS Vecinos, "
+            "b.indice_prioridad AS Prioridad, b.fecha_registro AS Registro, "
+            "u.esquina_ref AS Esquina, u.entre_calles AS Tramo "
+            "FROM bache b JOIN ubicacion_bache u ON b.id_bache = u.id_bache;",
+            conn
+        )
+
+        if not df_admin.empty:
+            areas_30, deg_list, riesgos, c_prev_list, c_reenc_list, c_danos_list, c_tot_no_list, ahorro_list = [], [], [], [], [], [], [], []
+            for _, r in df_admin.iterrows():
+                cur = conn.cursor()
+                ejecutar_sql(cur, "SELECT COUNT(*) FROM bache_zona WHERE id_bache = ?;", (int(r["Folio"]),))
+                nz = cur.fetchone()[0]
+
+                a30, idx_deg = calcular_degradacion_integral(r["Area_cm2"], r["Severidad"], nz, 30)
+                areas_30.append(a30)
+                deg_list.append(f"{idx_deg}%")
+                riesgos.append(f"{probabilidad_riesgo_bayes(r['Severidad'], nz)}%")
+
+                c_prev, c_reenc, c_danos, c_tot_no, ahorro = modelo_financiero_completo(
+                    r["Area_cm2"], r["Severidad"], nz
+                )
+                c_prev_list.append(c_prev)
+                c_reenc_list.append(c_reenc)
+                c_danos_list.append(c_danos)
+                c_tot_no_list.append(c_tot_no)
+                ahorro_list.append(ahorro)
+
+            df_admin["Indice_Degradacion_30d"] = deg_list
+            df_admin["Area_30d_cm2"] = areas_30
+            df_admin["Riesgo_Bayes"] = riesgos
+            df_admin["Bacheo_Hoy_MXN"] = c_prev_list
+            df_admin["Reencarpetado_30d_MXN"] = c_reenc_list
+            df_admin["Daños_Terceros_MXN"] = c_danos_list
+            df_admin["Costo_No_Reparar_MXN"] = c_tot_no_list
+            df_admin["Ahorro_Preventivo_MXN"] = ahorro_list
+
+            df_act_fin = df_admin[df_admin["Estatus"] != "Reparado"]
+            if not df_act_fin.empty:
+                k1, k2, k3 = st.columns(3)
+                k1.metric("Inversión Bacheo Preventivo Hoy", f"${df_act_fin['Bacheo_Hoy_MXN'].sum():,.2f} MXN")
+                k2.metric("Costo por Inacción + Daños a Terceros", f"${df_act_fin['Costo_No_Reparar_MXN'].sum():,.2f} MXN")
+                k3.metric("Ahorro Neto al Atender a Tiempo", f"${df_act_fin['Ahorro_Preventivo_MXN'].sum():,.2f} MXN")
+
+            with st.expander("📚 Metodología y Fuentes Oficiales (México / CDMX) del Costo por Inacción"):
+                st.markdown("""
+                El **Costo Total por Inacción** ($\text{Reencarpetado 30d} + \text{Daños a Terceros}$) parametriza en pesos mexicanos (MXN) criterios de conservación vial y marco legal vigentes en México y la CDMX:
+                1. **Costos unitarios y Normas de Construcción (CDMX):** Parametrizado con referencia al [Tabulador General de Precios Unitarios del Gobierno de la CDMX (SOBSE, 2025)](https://www.obras.cdmx.gob.mx/storage/app/media/Tabulador%20General%20de%20Precios%20Unitarios%20del%20Gobierno%20de%20la%20Ciudad%20de%20Mexico%20ENERO%202025/tabulador-general-de-precios-unitarios-del-gobierno-de-la-ciudad-de-mexico-enero-2025.pdf) y las *Normas de Construcción de la Administración Pública de la CDMX*.
+                2. **Deterioro de pavimentos flexibles (México):** Basado en los criterios de conservación vial y el *Catálogo de Deterioros en Pavimentos Flexibles* del Instituto Mexicano del Transporte ([Manual de Conservación Vial — Repositorio UNAM](https://ru.dgb.unam.mx/server/api/core/bitstreams/e0498062-96e5-4ef3-9f77-ea69add8b2b5/content)).
+                3. **Daños a terceros y costos vehiculares (México / CDMX):** Respaldado por los estudios de [Costos de Operación Vehicular del IMT (SICT)](https://micrs.sct.gob.mx/images/DireccionesGrales/DGST/Publicaciones/IMT_pdf_13-07.pdf) y la [Ley de Responsabilidad Patrimonial de la Ciudad de México (Gaceta Oficial CDMX, ref. 2025)](https://data.consejeria.cdmx.gob.mx/index.php/leyes/leyes/311-leyderesponsabilidadpa-).
+                """)
+
+            st.dataframe(df_admin, use_container_width=True, hide_index=True)
+
+        st.divider()
+        st.write("**Explorador de las 5 Tablas Relacionales:**")
+        t_sel = st.selectbox("Selecciona tabla:", ["bache", "ubicacion_bache", "historial_bache", "zona_importante", "bache_zona"])
+        st.dataframe(leer_sql_df(f"SELECT * FROM {t_sel};", conn), use_container_width=True, hide_index=True)
+        conn.close()

@@ -2,6 +2,7 @@
 # CONFIGURACIÓN INICIAL, LIBRERÍAS Y DATOS GEOGRÁFICOS BASE
 # ==============================================================================
 import os
+import base64
 import streamlit as st
 import sqlite3
 import pandas as pd
@@ -335,8 +336,16 @@ def init_db():
             "latitud DOUBLE PRECISION NOT NULL, "
             "longitud DOUBLE PRECISION NOT NULL, "
             "detalle_ubicacion TEXT, "
-            "tiene_foto BOOLEAN DEFAULT FALSE);"
+            "tiene_foto BOOLEAN DEFAULT FALSE, "
+            "foto_base64 TEXT);"
         )
+
+        # Agrega la columna foto_base64 si la tabla ya existía sin ella
+        try:
+            cur.execute("ALTER TABLE ubicacion_bache ADD COLUMN IF NOT EXISTS foto_base64 TEXT;")
+            conn.commit()
+        except Exception:
+            conn.rollback()
 
         cur.execute(
             "CREATE TABLE IF NOT EXISTS historial_bache ("
@@ -381,8 +390,15 @@ def init_db():
             "longitud REAL NOT NULL, "
             "detalle_ubicacion TEXT, "
             "tiene_foto INTEGER DEFAULT 0, "
+            "foto_base64 TEXT, "
             "FOREIGN KEY (id_bache) REFERENCES bache(id_bache) ON DELETE CASCADE);"
         )
+
+        try:
+            cur.execute("ALTER TABLE ubicacion_bache ADD COLUMN foto_base64 TEXT;")
+            conn.commit()
+        except Exception:
+            pass
 
         cur.execute(
             "CREATE TABLE IF NOT EXISTS historial_bache ("
@@ -506,10 +522,12 @@ def construir_estructuras_activas(conn):
     conn.commit()
     return cola_fifo, cola_prioridad
 
-def registrar_reporte_con_tolerancia(esquina, lado_cruce, lat, lon, detalle, severidad, area_cm2, ids_zonas, tiene_foto):
+def registrar_reporte_con_tolerancia(esquina, lado_cruce, lat, lon, detalle, severidad, area_cm2, ids_zonas, foto_b64=None):
     conn = get_connection()
     _, cola_prioridad = construir_estructuras_activas(conn)
     ahora = fecha_actual()
+    tiene_foto = foto_b64 is not None
+    valor_foto = bool(tiene_foto) if USAR_POSTGRES else int(tiene_foto)
 
     nuevo_obj = Bache(0, esquina, lado_cruce, severidad, area_cm2, 0, "Reportado", ahora, lat, lon)
 
@@ -539,6 +557,12 @@ def registrar_reporte_con_tolerancia(esquina, lado_cruce, lat, lon, detalle, sev
             "UPDATE bache SET severidad = ?, estatus = 'En seguimiento' WHERE id_bache = ?;",
             (bache_duplicado.severidad, bache_duplicado.folio)
         )
+        if tiene_foto:
+            ejecutar_sql(
+                cur,
+                "UPDATE ubicacion_bache SET tiene_foto = ?, foto_base64 = ? WHERE id_bache = ?;",
+                (valor_foto, foto_b64, bache_duplicado.folio)
+            )
         conn.commit()
         construir_estructuras_activas(conn)
         conn.close()
@@ -559,12 +583,11 @@ def registrar_reporte_con_tolerancia(esquina, lado_cruce, lat, lon, detalle, sev
         )
         id_nuevo = cur.lastrowid
 
-    valor_foto = bool(tiene_foto) if USAR_POSTGRES else int(tiene_foto)
     ejecutar_sql(
         cur,
-        "INSERT INTO ubicacion_bache (id_bache, esquina_ref, entre_calles, latitud, longitud, detalle_ubicacion, tiene_foto) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?);",
-        (id_nuevo, esquina, lado_cruce, lat, lon, detalle, valor_foto)
+        "INSERT INTO ubicacion_bache (id_bache, esquina_ref, entre_calles, latitud, longitud, detalle_ubicacion, tiene_foto, foto_base64) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+        (id_nuevo, esquina, lado_cruce, lat, lon, detalle, valor_foto, foto_b64)
     )
 
     for id_z in ids_zonas:
@@ -595,12 +618,12 @@ def cargar_ejemplos_tizimin():
         lat1, lon1 = calcular_coordenada_reporte("14. Calle Tulum", "Esquina norte (carril hacia Picacho-Ajusco)")
         registrar_reporte_con_tolerancia(
             "14. Calle Tulum", "Esquina norte (carril hacia Picacho-Ajusco)",
-            lat1, lon1, "Carril dirección Picacho-Ajusco", 4, 850.0, [1], False
+            lat1, lon1, "Carril dirección Picacho-Ajusco", 4, 850.0, [1], None
         )
         lat2, lon2 = calcular_coordenada_reporte("24. Calle Contoy", "Contraesquina sur (carril hacia Av. Maní)")
         registrar_reporte_con_tolerancia(
             "24. Calle Contoy", "Contraesquina sur (carril hacia Av. Maní)",
-            lat2, lon2, "Justo antes del quiebre de la calle", 3, 500.0, [3], False
+            lat2, lon2, "Justo antes del quiebre de la calle", 3, 500.0, [3], None
         )
     else:
         conn.close()
@@ -746,6 +769,20 @@ with tabs[0]:
 
         st.write(f"**Ubicación:** {b_sel.esquina} — *{b_sel.entre_calles}*")
 
+        # Mostrar foto de referencia si el ciudadano subió una
+        cur = conn.cursor()
+        ejecutar_sql(cur, "SELECT foto_base64 FROM ubicacion_bache WHERE id_bache = ?;", (b_sel.folio,))
+        fila_foto = cur.fetchone()
+        if fila_foto and fila_foto[0]:
+            try:
+                st.image(
+                    base64.b64decode(fila_foto[0]),
+                    caption=f"📷 Evidencia fotográfica enviada — Bache #{b_sel.folio}",
+                    width=380
+                )
+            except Exception:
+                pass
+
         df_z = leer_sql_df(
             "SELECT z.nombre FROM bache_zona bz "
             "JOIN zona_importante z ON bz.id_zona = z.id_zona "
@@ -889,9 +926,13 @@ with tabs[1]:
             else:
                 sev_calc, area_calc = 5, 1400.0
 
+            foto_b64_final = None
+            if foto_up is not None:
+                foto_b64_final = base64.b64encode(foto_up.getvalue()).decode("utf-8")
+
             ids_z = [opciones_z[z] for z in zonas_sel]
             folio_res, estado_reg = registrar_reporte_con_tolerancia(
-                esquina_sel, tramo_final, lat_final, lon_final, referencia_txt, sev_calc, area_calc, ids_z, foto_up is not None
+                esquina_sel, tramo_final, lat_final, lon_final, referencia_txt, sev_calc, area_calc, ids_z, foto_b64_final
             )
 
             if estado_reg == "DUPLICADO":

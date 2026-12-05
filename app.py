@@ -307,7 +307,6 @@ def init_db():
     cur = conn.cursor()
 
     if USAR_POSTGRES:
-        # Verifica si existen tablas de una versión anterior incompatible y las actualiza
         try:
             cur.execute("SELECT id_bache, esquina_ref, tiene_foto FROM ubicacion_bache LIMIT 1;")
             cur.execute("SELECT id_evento, tipo_evento FROM historial_bache LIMIT 1;")
@@ -781,13 +780,16 @@ with tabs[0]:
                         ejecutar_sql(
                             cur,
                             "INSERT INTO historial_bache (id_bache, fecha_evento, tipo_evento, detalle) "
-                            "VALUES (?, ?, 'Confirmación de reparación', ?);",
-                            (b_sel.folio, ahora, f"Confirmado reparado. {detalle_obs}")
+                            "VALUES (?, ?, 'Solicitud de verificación', ?);",
+                            (b_sel.folio, ahora, f"Ciudadano reporta reparación terminada. {detalle_obs}")
                         )
-                        ejecutar_sql(cur, "UPDATE bache SET estatus = 'Reparado' WHERE id_bache = ?;", (b_sel.folio,))
+                        ejecutar_sql(cur, "UPDATE bache SET estatus = 'Por verificar' WHERE id_bache = ?;", (b_sel.folio,))
                         conn.commit()
                         construir_estructuras_activas(conn)
-                        st.session_state["mensaje_reporte"] = ("success", "✅ ¡Gracias! El bache se marcó como reparado y se quitó del mapa.")
+                        st.session_state["mensaje_reporte"] = (
+                            "info",
+                            "📩 ¡Gracias! Tu aviso llegó al Panel de Administrador para verificar la reparación antes de retirarlo del mapa."
+                        )
                         st.rerun()
                     else:
                         ejecutar_sql(
@@ -918,6 +920,72 @@ if st.session_state.es_admin:
         st.subheader("🔒 Panel de Administrador — Estructuras de Datos (Colas y Pilas) y Modelos")
         conn = get_connection()
         cola_fifo, cola_prioridad = construir_estructuras_activas(conn)
+
+        st.markdown("### ✅ Solicitudes Ciudadanas de Reparación (Pendientes de Verificar)")
+        df_verificar = leer_sql_df(
+            "SELECT b.id_bache, u.esquina_ref, u.entre_calles, b.severidad "
+            "FROM bache b JOIN ubicacion_bache u ON b.id_bache = u.id_bache "
+            "WHERE b.estatus = 'Por verificar' ORDER BY b.id_bache ASC;",
+            conn
+        )
+
+        if df_verificar.empty:
+            st.success("No hay solicitudes pendientes de revisión.")
+        else:
+            df_verificar.columns = ["Folio", "Esquina", "Tramo", "Severidad"]
+            st.warning(f"Tienes **{len(df_verificar)} solicitud(es)** de vecinos que reportan baches ya reparados:")
+            st.dataframe(df_verificar, use_container_width=True, hide_index=True)
+
+            opciones_verif = {
+                f"Bache #{int(r['Folio'])} — {r['Esquina']} ({r['Tramo']})": int(r["Folio"])
+                for _, r in df_verificar.iterrows()
+            }
+            sel_verif = st.selectbox("Selecciona la solicitud a dictaminar:", list(opciones_verif.keys()))
+            folio_v = opciones_verif[sel_verif]
+
+            cur = conn.cursor()
+            ejecutar_sql(
+                cur,
+                "SELECT fecha_evento, detalle FROM historial_bache "
+                "WHERE id_bache = ? AND tipo_evento = 'Solicitud de verificación' "
+                "ORDER BY id_evento DESC LIMIT 1;",
+                (folio_v,)
+            )
+            dato_sol = cur.fetchone()
+            if dato_sol:
+                st.info(f"**Evidencia / Comentario ciudadano ({dato_sol[0]}):** {dato_sol[1]}")
+
+            col_b1, col_b2 = st.columns(2)
+            with col_b1:
+                if st.button("✅ Aprobar reparación (Quitar del mapa)", key="btn_aprobar_rep"):
+                    ahora = fecha_actual()
+                    ejecutar_sql(
+                        cur,
+                        "INSERT INTO historial_bache (id_bache, fecha_evento, tipo_evento, detalle) "
+                        "VALUES (?, ?, 'Reparación verificada', 'Validado por el Administrador de la Alcaldía.');",
+                        (folio_v, ahora)
+                    )
+                    ejecutar_sql(cur, "UPDATE bache SET estatus = 'Reparado' WHERE id_bache = ?;", (folio_v,))
+                    conn.commit()
+                    construir_estructuras_activas(conn)
+                    st.success(f"Bache #{folio_v} aprobado como reparado y retirado del mapa.")
+                    st.rerun()
+
+            with col_b2:
+                if st.button("❌ Rechazar (El bache sigue dañado)", key="btn_rechazar_rep"):
+                    ahora = fecha_actual()
+                    ejecutar_sql(
+                        cur,
+                        "INSERT INTO historial_bache (id_bache, fecha_evento, tipo_evento, detalle) "
+                        "VALUES (?, ?, 'Verificación rechazada', 'El Administrador confirmó que requiere intervención.');",
+                        (folio_v, ahora)
+                    )
+                    ejecutar_sql(cur, "UPDATE bache SET estatus = 'En seguimiento' WHERE id_bache = ?;", (folio_v,))
+                    conn.commit()
+                    st.warning(f"Solicitud rechazada. El Bache #{folio_v} vuelve a estatus 'En seguimiento'.")
+                    st.rerun()
+
+        st.divider()
 
         st.markdown("### 🧱 Estructuras de Datos en Memoria (`Cola`, `ColaPrioridad` y `Pila`)")
         col_e1, col_e2 = st.columns(2)
